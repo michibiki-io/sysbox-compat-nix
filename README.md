@@ -19,13 +19,13 @@
 
 ### Build
 
-The `sysbox-compat` Flake output is available for `aarch64-linux` and
-`x86_64-linux`. It provides `sysbox-fs`, `sysbox-runc`,
+The `sysbox-compat` Flake output packages the Sysbox 0.7.2 compatibility
+runtime for `aarch64-linux` and `x86_64-linux`. It provides `sysbox-fs`, `sysbox-runc`,
 `proc-mount-helper`, and `sysfs-mount-helper` in `bin/`.
 The `default`, `sysbox-proc-transfer`, and `sysbox-cilium-lab` outputs
 point to the same package. Sources and Go dependencies are pinned. Use the
 upstream repository for the source, compatibility notes, and license notices.
-[Pinned sysbox-compat source](https://github.com/michibiki-io/sysbox-compat/tree/905e09e1e417364ae08ae3713ce7dfb9eab681a1)
+[Pinned sysbox-compat source](https://github.com/michibiki-io/sysbox-compat/tree/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db)
 
 Set `rev` to the full commit SHA of this packaging repository.
 
@@ -70,7 +70,7 @@ settings. Use the daemon, runtime, and helpers from the same package revision.
 Container registration requires visible `/sys` mount and protection metadata.
 Sysfs transfer requires a `sysfs` mount at `/sys` with mountinfo Root `/`
 and a real `/tmp` directory in the outer rootfs.
-[Upstream filesystem compatibility](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/compatibility.md)
+[Upstream filesystem compatibility](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/compatibility.md)
 
 ### Cilium compatibility
 
@@ -85,7 +85,7 @@ its Cilium init containers start, and make `/etc/sysctl.d` writable for the
 configuration they install. The upstream guide specifies the required kernel
 features, the host-owned registry and its cleanup, and the limits of the perf
 event and JIT response.
-[Upstream host requirements and runtime checks](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md#standard-build-and-host-requirements)
+[Upstream host requirements and runtime checks](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md#standard-build-and-host-requirements)
 
 ### Optional Cilium warning Agent
 
@@ -93,7 +93,7 @@ Use `cilium-warning-agent` when reproducing the separate TCX recovery and
 socket termination scenarios. It provides a standalone Cilium v1.20.4
 executable for the disposable kind fixture. The catalog regression run with
 the stock Agent is also documented upstream.
-[Warning test procedure](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md#separate-cilium-patch-for-the-warnings)
+[Warning test procedure](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md#separate-cilium-patch-for-the-warnings)
 
 ```sh
 nix build --out-link result-agent "github:michibiki-io/sysbox-compat-nix/$rev#cilium-warning-agent"
@@ -115,17 +115,18 @@ as a non-root user inside the configured container. The native package CI
 covers builds and focused checks. Use the upstream disposable comparison for
 perf and JIT runtime behavior, and the upstream filesystem guide for sysfs
 runtime validation.
-[Disposable runtime comparison](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md#disposable-runtime-comparison)
+[Disposable runtime comparison](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md#disposable-runtime-comparison)
 
 ## 日本語
 
 ### ビルド
 
-Flake は `aarch64-linux` と `x86_64-linux` 向けに `sysbox-compat` を提供します。
+`sysbox-compat` は Sysbox 0.7.2 ベースの互換ランタイムを
+`aarch64-linux` と `x86_64-linux` 向けに提供する Flake 出力です。
 `bin/` には `sysbox-fs`、`sysbox-runc`、`proc-mount-helper`、`sysfs-mount-helper` が入ります。
 `default`、`sysbox-proc-transfer`、`sysbox-cilium-lab` は同じパッケージを指します。
 ソースと Go の依存は固定しています。対応環境とライセンスは上流を参照してください。
-[固定した sysbox-compat ソース](https://github.com/michibiki-io/sysbox-compat/tree/905e09e1e417364ae08ae3713ce7dfb9eab681a1)
+[固定した sysbox-compat ソース](https://github.com/michibiki-io/sysbox-compat/tree/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db)
 
 `rev` には、このパッケージ用リポジトリの完全なコミット SHA を指定します。
 
@@ -152,7 +153,7 @@ NixOS モジュールはデーモンと proc ヘルパーを選びます。
 コンテナの登録には、参照できる `/sys` マウントと保護情報が必要です。
 sysfs 転送には、型が `sysfs`、mountinfo の Root が `/` である `/sys` と、
 外側 rootfs 内の実ディレクトリ `/tmp` が必要です。
-[上流のファイルシステム互換性](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/compatibility.md)
+[上流のファイルシステム互換性](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/compatibility.md)
 
 ### Cilium 互換機能
 
@@ -164,14 +165,14 @@ sysfs 転送には、型が `sysfs`、mountinfo の Root が `/` である `/sys
 kind では Cilium の init container が動く前に、各ノードの `/sys/fs/bpf` に委譲済みの bpffs を用意します。
 init container が Cilium の設定を書く `/etc/sysctl.d` も書き込み可能にします。
 カーネルの前提、ホスト側の登録と後片付け、perf イベントと JIT 応答の範囲は上流を参照してください。
-[上流のホスト要件と実行時の検証](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md#standard-build-and-host-requirements)
+[上流のホスト要件と実行時の検証](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md#standard-build-and-host-requirements)
 
 ### 警告対応版 Cilium Agent
 
 TCX の復旧とソケット終了を再現するときは `cilium-warning-agent` を使います。
 使い捨ての kind 環境で実行できる、Cilium v1.20.4 の単体バイナリです。
 未改変 Agent で完走したカタログ試験の記録も上流にあります。
-[警告に対応する試験手順](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md#separate-cilium-patch-for-the-warnings)
+[警告に対応する試験手順](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md#separate-cilium-patch-for-the-warnings)
 
 ```sh
 nix build --out-link result-agent "github:michibiki-io/sysbox-compat-nix/$rev#cilium-warning-agent"
@@ -190,4 +191,4 @@ arm64 NixOS で procfs を検証するときは、稼働中のデーモンと pr
 構成済みコンテナ内で上流の `tests/runtime/verify.sh` を一般ユーザーとして実行します。
 Nix パッケージの CI はビルドと個別テストを対象とします。
 perf と JIT の実行時の挙動は上流の使い捨て環境で比較し、sysfs の実行時の検証は上流のファイルシステム互換性に従います。
-[使い捨て環境での比較](https://github.com/michibiki-io/sysbox-compat/blob/905e09e1e417364ae08ae3713ce7dfb9eab681a1/docs/cilium-lab.md#disposable-runtime-comparison)
+[使い捨て環境での比較](https://github.com/michibiki-io/sysbox-compat/blob/6b00ea1ff4ecc981374626f59fb40d9a28bfd5db/docs/cilium-lab.md#disposable-runtime-comparison)
