@@ -16,7 +16,7 @@ let
   inherit (inputs) transfer;
   variant = "proc-sysfs-transfer";
   lock = builtins.fromJSON (builtins.readFile "${transfer}/build/sources.lock.json");
-  sysboxVersion = lib.removePrefix "v" lock.upstream_tag;
+  sysboxVersion = lib.fileContents "${inputs.root}/VERSION";
   sourceChecks = lib.mapAttrsToList (
     name: revision:
     lib.assertMsg (inputs.${name}.rev == revision.revision) "Sysbox source ${name} disagrees with upstream"
@@ -71,6 +71,8 @@ let
     nativeBuildInputs = [ pkg-config protobuf protocGenGo protocGenGoGrpc ];
 
     postPatch = ''
+      protoc-gen-go --version | grep -Fx 'protoc-gen-go v${protocGenGo.version}'
+      protoc-gen-go-grpc --version | grep -Fx 'protoc-gen-go-grpc ${protocGenGoGrpc.version}'
       for dir in sysbox-ipc/{sysboxFsGrpc/sysboxFsProtobuf,sysboxMgrGrpc/sysboxMgrProtobuf}; do
         substituteInPlace "$dir/Makefile" \
           --replace-fail /usr/local/include/ ${lib.getDev protobuf}/include/
@@ -87,6 +89,7 @@ let
   runtime = callPackage ./sysbox-runtime.nix { inherit common inputs sysboxVersion variant; };
 in
 assert lock.schema_version == 2;
+assert lock.upstream_tag == "v${sysboxVersion}";
 assert lib.all lib.id sourceChecks;
 assert lock.generators == {
   protoc-gen-go = "google.golang.org/protobuf/cmd/protoc-gen-go@v${protocGenGo.version}";
