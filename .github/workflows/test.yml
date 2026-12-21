@@ -2,16 +2,22 @@ name: Test
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
+  release-plan:
+    name: Release planning
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts/release -p 'test_*.py'
   test:
     uses: ./.github/workflows/native-build.yml
     with:
-      source-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      source-ref: ${{ github.sha }}
       build-lab: true

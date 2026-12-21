@@ -1,296 +1,266 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import argparse
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
+
+from generate_release_notes import BREAKING_RE, CC_SUBJECT_RE, build_entry, render_markdown
 
 
 INITIAL_VERSION = "v0.1.0"
-CC_SUBJECT_RE = re.compile(r"^(?P<type>[a-zA-Z][\w-]*)(?:\([^)]+\))?(?P<breaking>!)?:\s+(?P<summary>.+)$")
-BREAKING_RE = re.compile(r"(^|\n)BREAKING CHANGES?:", re.IGNORECASE)
-PR_TITLE_PREFIX_RE = re.compile(
-    r"^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(?:\([^)]+\))?!?:\s+",
-    re.IGNORECASE,
-)
 SEMVER_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+MAIN = "refs/remotes/origin/main"
+API = "https://api.github.com/"
+RECORDS = ("build-record-aarch64-linux.md", "build-record-x86_64-linux.md")
 
 
-def eprint(message: str) -> None:
-    print(message, file=sys.stderr)
-
-
-def run_git(*args: str, check: bool = True) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if check and result.returncode != 0:
+def git(*args: str, check: bool = True) -> str:
+    result = subprocess.run(["git", *args], capture_output=True, text=True)
+    if check and result.returncode:
         raise RuntimeError(result.stderr.strip() or "git command failed")
     return result.stdout.strip()
 
 
-def api_get_json(url: str, token: str) -> tuple[object, dict[str, str]]:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "User-Agent": "repository-release-workflow",
-        },
-    )
-    with urllib.request.urlopen(request) as response:
-        headers = {key.lower(): value for key, value in response.headers.items()}
-        return json.load(response), headers
+def api_get_json(url: str, token: str) -> tuple[object, str]:
+    if not url.startswith(API):
+        raise RuntimeError("unexpected GitHub API pagination URL")
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "repository-release-workflow",
+    })
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response), response.headers.get("Link", "")
 
 
-def next_link(header_value: str) -> str:
-    for part in header_value.split(","):
-        section = part.strip()
-        if 'rel="next"' in section:
-            start = section.find("<")
-            end = section.find(">", start + 1)
-            if start != -1 and end != -1:
-                return section[start + 1 : end]
-    return ""
-
-
-def fetch_pr_commits(repo: str, pr_number: str, token: str) -> list[dict[str, str]]:
-    commits: list[dict[str, str]] = []
-    if not repo or not pr_number or not token:
-        return commits
-    url = f"https://api.github.com/repos/{repo}/pulls/{pr_number}/commits?per_page=100"
+def api_items(path: str, token: str):
+    url = API + path + "?per_page=100"
+    seen = set()
     while url:
-        payload, headers = api_get_json(url, token)
-        if not isinstance(payload, list):
-            raise RuntimeError("unexpected GitHub API response for pull request commits")
-        for item in payload:
-            if not isinstance(item, dict):
-                continue
-            commit_info = item.get("commit", {})
-            if not isinstance(commit_info, dict):
-                continue
-            message = str(commit_info.get("message", "")).strip()
-            sha = str(item.get("sha", "")).strip()
-            subject = message.splitlines()[0].strip() if message else ""
-            commits.append({"sha": sha, "subject": subject, "message": message})
-        url = next_link(headers.get("link", ""))
+        if url in seen:
+            raise RuntimeError("GitHub API returned a pagination loop")
+        seen.add(url)
+        page, links = api_get_json(url, token)
+        if not isinstance(page, list) or any(not isinstance(item, dict) for item in page):
+            raise RuntimeError("unexpected GitHub API list response")
+        yield from page
+        match = re.search(r'<([^>]+)>;\s*rel="next"', links)
+        url = match.group(1) if match else ""
+
+
+def merged_feature_pr(repo: str, sha: str, token: str) -> int | None:
+    matches = []
+    for pr in api_items(f"repos/{repo}/commits/{sha}/pulls", token):
+        if (
+            pr["merged_at"]
+            and pr["base"]["repo"]["full_name"] == repo
+            and pr["base"]["ref"] == "main"
+            and pr["head"]["ref"].startswith("feature/")
+            and pr["merge_commit_sha"] == sha
+        ):
+            number = pr["number"]
+            if type(number) is not int or number < 1:
+                raise RuntimeError("GitHub returned an invalid pull request number")
+            matches.append(number)
+    if len(matches) > 1:
+        raise RuntimeError(f"multiple eligible pull requests for {sha}")
+    return matches[0] if matches else None
+
+
+def commit_entry(sha: str, message: str) -> dict[str, str]:
+    message = message.strip()
+    return {"sha": sha, "subject": message.split("\n", 1)[0], "message": message}
+
+
+def fetch_pr_commits(repo: str, number: int, token: str) -> list[dict[str, str]]:
+    path = f"repos/{repo}/pulls/{number}"
+    pr, _ = api_get_json(API + path, token)
+    count = pr["commits"]
+    commits = [commit_entry(item["sha"], item["commit"]["message"])
+               for item in api_items(path + "/commits", token)]
+    if (
+        type(count) is not int or count < 1 or len(commits) != count
+        or len({entry["sha"] for entry in commits}) != count
+    ):
+        raise RuntimeError(f"incomplete commit list for PR #{number}")
     return commits
 
 
-def git_object_exists(reference: str) -> bool:
-    if not reference:
-        return False
-    result = subprocess.run(
-        ["git", "cat-file", "-e", f"{reference}^{{commit}}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.returncode == 0
-
-
-def positive_int(value: str) -> int:
+def pr_commits(repo: str, number: int, merge_sha: str, token: str) -> list[dict[str, str]]:
     try:
-        parsed = int(value)
-    except ValueError:
-        return 0
-    return parsed if parsed > 0 else 0
+        return fetch_pr_commits(repo, number, token)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:
+        parents = git("show", "-s", "--format=%P", merge_sha).split()
+        if len(parents) != 2:
+            raise RuntimeError(f"cannot recover the complete commit list for PR #{number}: {exc}") from exc
+        shas = git("rev-list", "--reverse", f"{parents[0]}..{parents[1]}").splitlines()
+        if not shas:
+            raise RuntimeError(f"no commits in the two-parent merge for PR #{number}") from exc
+        print(f"Using the two-parent merge history for PR #{number}: {exc}", file=sys.stderr)
+        return [commit_entry(sha, git("show", "-s", "--format=%B", sha)) for sha in shas]
 
 
-def commit_entries(shas: list[str]) -> list[dict[str, str]]:
-    commits: list[dict[str, str]] = []
-    for sha in shas:
-        message = run_git("show", "-s", "--format=%B", sha)
-        subject = message.splitlines()[0].strip() if message else ""
-        commits.append({"sha": sha, "subject": subject, "message": message})
-    return commits
+def latest_version_tag(ref: str) -> str:
+    tags = git("tag", "--merged", ref, "--list", "v[0-9]*", "--sort=-version:refname").splitlines()
+    return next((tag for tag in tags if SEMVER_RE.fullmatch(tag)), "")
 
 
-def pr_head_commits_from_git(pr_base_sha: str, pr_head_sha: str) -> list[dict[str, str]]:
-    if not git_object_exists(pr_base_sha) or not git_object_exists(pr_head_sha):
-        return []
-    merge_base = run_git("merge-base", pr_base_sha, pr_head_sha, check=False)
-    if not merge_base:
-        return []
-    shas = [line for line in run_git("rev-list", "--reverse", f"{merge_base}..{pr_head_sha}").splitlines() if line]
-    return commit_entries(shas)
-
-
-def fallback_commits_from_git(
-    merge_sha: str,
-    pr_base_sha: str,
-    pr_head_sha: str,
-    pr_commit_count: int,
-) -> list[dict[str, str]]:
-    parent_line = run_git("rev-list", "--parents", "-n", "1", merge_sha)
-    parts = parent_line.split()
-    shas: list[str] = []
-    if len(parts) >= 3:
-        shas = [line for line in run_git("rev-list", "--reverse", f"{parts[1]}..{parts[2]}").splitlines() if line]
-        return commit_entries(shas)
-
-    pr_head_commits = pr_head_commits_from_git(pr_base_sha, pr_head_sha)
-    if pr_head_commits:
-        return pr_head_commits
-
-    if len(parts) == 2:
-        if pr_commit_count > 1:
-            eprint(
-                "warning: PR head/base commits were unavailable for a multi-commit single-parent merge; "
-                "skipping git fallback to avoid mixing unrelated branch commits."
-            )
-            return []
-        shas = [line for line in run_git("rev-list", "--reverse", f"{parts[1]}..{merge_sha}").splitlines() if line]
-    else:
-        shas = [merge_sha]
-    return commit_entries(shas)
-
-
-def parse_semver(tag: str) -> tuple[int, int, int]:
-    match = SEMVER_RE.match(tag)
-    if not match:
-        raise RuntimeError(f"unsupported semver tag: {tag}")
-    return tuple(int(group) for group in match.groups())
-
-
-def reachable_semver_tags(reference: str) -> list[str]:
-    output = run_git("tag", "--merged", reference, "--list", "v[0-9]*", "--sort=-version:refname")
-    return [line for line in output.splitlines() if SEMVER_RE.match(line.strip())]
-
-
-def previous_tag_for_merge(merge_sha: str) -> str:
-    parent_line = run_git("rev-list", "--parents", "-n", "1", merge_sha)
-    parts = parent_line.split()
-    reference = parts[1] if len(parts) >= 2 else merge_sha
-    tags = reachable_semver_tags(reference)
-    return tags[0] if tags else ""
+def tag_commit(tag: str) -> str:
+    return git("rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{}}", check=False)
 
 
 def classify_release(commits: list[dict[str, str]]) -> str:
-    saw_minor = False
-    saw_patch = False
+    kinds = set()
     for commit in commits:
-        message = commit.get("message", "")
-        subject = commit.get("subject", "")
-        if BREAKING_RE.search(message):
+        subject = CC_SUBJECT_RE.match(commit["subject"])
+        if BREAKING_RE.search(commit["message"]) or (subject and subject["breaking"]):
             return "major"
-        parsed = CC_SUBJECT_RE.match(subject)
-        if not parsed:
-            continue
-        commit_type = parsed.group("type").lower()
-        if parsed.group("breaking"):
-            return "major"
-        if commit_type == "feat":
-            saw_minor = True
-        elif commit_type in {"fix", "hotfix"}:
-            saw_patch = True
-    if saw_minor:
+        if subject:
+            kinds.add(subject["type"].lower())
+    if "feat" in kinds:
         return "minor"
-    if saw_patch:
+    if kinds & {"fix", "hotfix"}:
         return "patch"
     return "none"
 
 
-def compute_next_tag(previous_tag: str, release_kind: str) -> str:
-    if release_kind == "none":
-        return ""
-    if not previous_tag:
+def next_tag(previous: str, kind: str) -> str:
+    if not previous:
         return INITIAL_VERSION
-    major, minor, patch = parse_semver(previous_tag)
-    if release_kind == "major":
+    major, minor, patch = (int(part) for part in SEMVER_RE.fullmatch(previous).groups())
+    if kind == "major":
         return f"v{major + 1}.0.0"
-    if release_kind == "minor":
+    if kind == "minor":
         return f"v{major}.{minor + 1}.0"
     return f"v{major}.{minor}.{patch + 1}"
 
 
-def tag_commit(tag: str) -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{}}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.stdout.strip() if result.returncode == 0 else ""
+def verify_revision(record: str, name: str, expected: str) -> None:
+    fields = [line for line in record.splitlines() if line.startswith("Packaging revision ")]
+    if not SHA_RE.fullmatch(expected) or fields != [f"Packaging revision `{expected}`"]:
+        raise RuntimeError(f"{name} must contain exactly one Packaging revision line for {expected}")
 
 
-def write_outputs(values: dict[str, str]) -> None:
-    output_path = os.environ.get("GITHUB_OUTPUT")
-    lines = [f"{key}={value}" for key, value in values.items()]
-    payload = "\n".join(lines) + "\n"
-    if output_path:
-        with open(output_path, "a", encoding="utf-8") as handle:
-            handle.write(payload)
+def require_previous_release(repo: str, tag: str, token: str) -> None:
+    if not tag:
+        return
+    try:
+        release, _ = api_get_json(f"{API}repos/{repo}/releases/tags/{tag}", token)
+        if release["draft"] or release["prerelease"] or not release["published_at"]:
+            raise RuntimeError("the release is not published as a stable release")
+        records = {asset["name"]: asset for asset in release["assets"]}
+        expected = tag_commit(tag)
+        for name in RECORDS:
+            asset = records[name]
+            if asset["state"] != "uploaded" or not 0 < asset["size"] <= 256 * 1024:
+                raise RuntimeError(f"{name} is missing or invalid")
+            # Public assets can redirect to a download host. Do not send the API token.
+            url = f"https://github.com/{repo}/releases/download/{tag}/{name}"
+            with urllib.request.urlopen(url, timeout=30) as response:
+                content = response.read(256 * 1024 + 1)
+            if len(content) != asset["size"]:
+                raise RuntimeError(f"{name} has an unexpected size")
+            verify_revision(content.decode("utf-8"), name, expected)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError(f"previous release {tag} is incomplete or unverified; check it before publishing a new release: {exc}") from exc
+
+
+def verify_tag(target: str, previous: str, tag: str) -> bool:
+    if not SHA_RE.fullmatch(target) or not SEMVER_RE.fullmatch(tag):
+        raise RuntimeError("invalid release SHA or tag")
+    if target not in git("rev-list", "--first-parent", MAIN).splitlines():
+        raise RuntimeError(f"{target} is outside the first-parent history of main")
+    existing = tag_commit(tag)
+    if existing and existing != target:
+        raise RuntimeError(f"{tag} already points to {existing}, not {target}")
+    latest = latest_version_tag(MAIN)
+    if latest != (tag if existing else previous):
+        raise RuntimeError(f"main now has release tag {latest}; refusing to publish {tag} from {target}")
+    return bool(existing)
+
+
+def plan_release(repo: str, target: str, token: str, notes_file: Path) -> dict[str, str]:
+    if not SHA_RE.fullmatch(target) or target != git("rev-parse", "HEAD"):
+        raise RuntimeError("the checkout does not match the push SHA")
+    tip = merged_feature_pr(repo, target, token)
+    if tip is None:
+        return skip_release(f"No eligible merged feature PR matches {target}.")
+    first_parent = git("rev-parse", "-q", "--verify", f"{target}^1", check=False)
+    previous = latest_version_tag(first_parent) if first_parent else ""
+    revision_range = f"{previous}..{target}" if previous else target
+    commits = []
+    selected_prs = []
+    grouped = {}
+    for sha in git("rev-list", "--first-parent", "--reverse", revision_range).splitlines():
+        number = tip if sha == target else merged_feature_pr(repo, sha, token)
+        if number is None:
+            continue
+        selected_prs.append(number)
+        entries = pr_commits(repo, number, sha, token)
+        commits.extend(entries)
+        for entry in entries:
+            note = build_entry(repo, number, entry)
+            if note:
+                group, line = note
+                grouped.setdefault(group, []).append(line)
+
+    kind = classify_release(commits)
+    if kind == "none":
+        return skip_release("No releasable commits in the eligible merged PRs.")
+    tag = next_tag(previous, kind)
+    verify_tag(target, previous, tag)
+    require_previous_release(repo, previous, token)
+    notes_file.parent.mkdir(parents=True, exist_ok=True)
+    notes_file.write_text(render_markdown(repo, previous, target, selected_prs, grouped), encoding="utf-8")
+    return {"release_required": "true", "source_ref": target, "previous_tag": previous, "git_tag": tag}
+
+
+def skip_release(reason: str) -> dict[str, str]:
+    print(reason)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as output:
+            print(reason, file=output)
+    return {"release_required": "false"}
+
+
+def verify_publication(target: str, previous: str, tag: str, records_dir: Path) -> dict[str, str]:
+    if target != git("rev-parse", "HEAD"):
+        raise RuntimeError("the checkout does not match the planned release SHA")
+    for name in RECORDS:
+        verify_revision((records_dir / name).read_text(encoding="utf-8"), name, target)
+    exists = verify_tag(target, previous, tag)
+    return {"tag_exists": str(exists).lower()}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("operation", choices=("plan", "verify"))
+    parser.add_argument("path", type=Path)
+    args = parser.parse_args()
+    if args.operation == "plan":
+        outputs = plan_release(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"],
+                               os.environ["GITHUB_TOKEN"], args.path)
     else:
-        sys.stdout.write(payload)
-
-
-def main() -> int:
-    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
-    merge_sha = os.environ.get("MERGE_COMMIT_SHA", "").strip()
-    pr_base_sha = os.environ.get("PR_BASE_SHA", "").strip()
-    pr_head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
-    pr_commit_count = positive_int(os.environ.get("PR_COMMIT_COUNT", "").strip())
-    pr_number = os.environ.get("PR_NUMBER", "").strip()
-    _pr_body = os.environ.get("PR_BODY", "")
-    pr_title = os.environ.get("PR_TITLE", "").strip()
-
-    if not merge_sha:
-        raise RuntimeError("MERGE_COMMIT_SHA is required")
-
-    if pr_title and PR_TITLE_PREFIX_RE.match(pr_title):
-        eprint("PR title looks like a Conventional Commit subject, but it will be ignored for release classification.")
-
-    commits: list[dict[str, str]] = []
-    if repo and pr_number and token:
-        try:
-            commits = fetch_pr_commits(repo, pr_number, token)
-        except (RuntimeError, urllib.error.URLError, urllib.error.HTTPError) as exc:
-            eprint(f"warning: could not read PR commits from GitHub API, falling back to git history: {exc}")
-    if not commits:
-        commits = fallback_commits_from_git(merge_sha, pr_base_sha, pr_head_sha, pr_commit_count)
-    if not commits:
-        eprint("warning: no commit messages were available for release classification; no release will be created.")
-
-    release_kind = classify_release(commits) if commits else "none"
-    previous_tag = previous_tag_for_merge(merge_sha)
-    git_tag = compute_next_tag(previous_tag, release_kind)
-    tag_exists = "false"
-
-    if git_tag:
-        existing_target = tag_commit(git_tag)
-        if existing_target:
-            target_commit = run_git("rev-parse", merge_sha)
-            if existing_target != target_commit:
-                raise RuntimeError(
-                    f"computed tag {git_tag} already exists and points to {existing_target}, not {target_commit}"
-                )
-            tag_exists = "true"
-
-    write_outputs(
-        {
-            "release_required": "true" if release_kind != "none" else "false",
-            "release_kind": release_kind,
-            "previous_tag": previous_tag,
-            "git_tag": git_tag,
-            "tag_exists": tag_exists,
-        }
-    )
-    return 0
+        outputs = verify_publication(os.environ["RELEASE_SHA"], os.environ["PREVIOUS_TAG"],
+                                     os.environ["RELEASE_TAG"], args.path)
+    payload = "".join(f"{name}={value}\n" for name, value in outputs.items())
+    if output_path := os.environ.get("GITHUB_OUTPUT"):
+        with Path(output_path).open("a", encoding="utf-8") as output:
+            output.write(payload)
+    else:
+        print(payload, end="")
 
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
-    except Exception as exc:  # pragma: no cover - workflow entry point
-        eprint(f"error: {exc}")
-        raise SystemExit(1)
+        main()
+    except (RuntimeError, OSError, KeyError, ValueError, TypeError) as exc:
+        raise SystemExit(f"error: {exc}") from None
