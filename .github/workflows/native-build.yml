@@ -139,4 +139,5 @@ jobs:
         with:
           name: build-record-${{ matrix.system }}
           path: build-record-${{ matrix.system }}.md
+          overwrite: true
           if-no-files-found: error
