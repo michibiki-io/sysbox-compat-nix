@@ -20,17 +20,17 @@
     "fs": {
       "flake": false,
       "locked": {
-        "lastModified": 1785116786,
-        "narHash": "sha256-6RYD1UEnxiAr+tEhuaXZhY076tRpokGwU22VjB/pkgE=",
+        "lastModified": 1794723823,
+        "narHash": "sha256-z7qVaRQQJDus5D9LXrLI6MVGMO9+EkHFES5FDZYk64w=",
         "owner": "nestybox",
         "repo": "sysbox-fs",
-        "rev": "c3d2ebc65102e32e74e383675f03b45556326888",
+        "rev": "201ec1380ba5af0c8a677b718c7c3805af2b280c",
         "type": "github"
       },
       "original": {
         "owner": "nestybox",
         "repo": "sysbox-fs",
-        "rev": "c3d2ebc65102e32e74e383675f03b45556326888",
+        "rev": "201ec1380ba5af0c8a677b718c7c3805af2b280c",
         "type": "github"
       }
     },
@@ -51,54 +51,54 @@
         "type": "github"
       }
     },
-    "ipc": {
+    "grpcGo": {
       "flake": false,
       "locked": {
-        "lastModified": 1726968514,
-        "narHash": "sha256-vEqyh5lQvqMTHTDyraSN0AD+YFHTcJ+tReIXoquBrHA=",
-        "owner": "nestybox",
-        "repo": "sysbox-ipc",
-        "rev": "f05151f4b4c1df63d7fd241577ca032905c1bd0e",
+        "lastModified": 1722272652,
+        "narHash": "sha256-PAUM0chkZCb4hGDQtCgHF3omPm0jP1sSDolx4EuOwXo=",
+        "owner": "grpc",
+        "repo": "grpc-go",
+        "rev": "ec9dff77b186d5308955fe0fc50e3e4cbe187e2c",
         "type": "github"
       },
       "original": {
-        "owner": "nestybox",
-        "repo": "sysbox-ipc",
-        "rev": "f05151f4b4c1df63d7fd241577ca032905c1bd0e",
+        "owner": "grpc",
+        "repo": "grpc-go",
+        "rev": "ec9dff77b186d5308955fe0fc50e3e4cbe187e2c",
         "type": "github"
       }
     },
-    "legacyProtobuf": {
+    "ipc": {
       "flake": false,
       "locked": {
-        "lastModified": 1584050823,
-        "narHash": "sha256-eL4Kc/qUTJYIk8UPdbDkdD9uaIzB8/bdRDbNLUgKbb4=",
-        "owner": "golang",
-        "repo": "protobuf",
-        "rev": "84668698ea25b64748563aa20726db66a6b8d299",
+        "lastModified": 1794722498,
+        "narHash": "sha256-U+TkMatPPsDnaLf8+pPLnNNMKYMMOMTF8et6aLuXXzM=",
+        "owner": "nestybox",
+        "repo": "sysbox-ipc",
+        "rev": "2e39ef01a0aace7fb3c599c97a5f82d1e7117773",
         "type": "github"
       },
       "original": {
-        "owner": "golang",
-        "repo": "protobuf",
-        "rev": "84668698ea25b64748563aa20726db66a6b8d299",
+        "owner": "nestybox",
+        "repo": "sysbox-ipc",
+        "rev": "2e39ef01a0aace7fb3c599c97a5f82d1e7117773",
         "type": "github"
       }
     },
     "libs": {
       "flake": false,
       "locked": {
-        "lastModified": 1785116610,
-        "narHash": "sha256-KUZfFo0lQHsueWOs4qGhup1MAqJEjwtHe5bwxViNnvc=",
+        "lastModified": 1794877638,
+        "narHash": "sha256-yOToEOsED/N0v9FMMnf8NKCEyzaDh+bsbRP4H60pCVY=",
         "owner": "nestybox",
         "repo": "sysbox-libs",
-        "rev": "cacac19395528afa42b467a980b05d8d1c6d646c",
+        "rev": "af547406cfca19a8a41f5830e06791d776f9ab7e",
         "type": "github"
       },
       "original": {
         "owner": "nestybox",
         "repo": "sysbox-libs",
-        "rev": "cacac19395528afa42b467a980b05d8d1c6d646c",
+        "rev": "af547406cfca19a8a41f5830e06791d776f9ab7e",
         "type": "github"
       }
     },
@@ -118,15 +118,33 @@
         "type": "github"
       }
     },
+    "protobufGo": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1759395370,
+        "narHash": "sha256-7wAIwUouwmczSeAnA7aMmX8HwXmfnjNErgjjvx+wCZQ=",
+        "owner": "protocolbuffers",
+        "repo": "protobuf-go",
+        "rev": "f9fa50e26c0ffec610c509850484a5fdecdb26ec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "protocolbuffers",
+        "repo": "protobuf-go",
+        "rev": "f9fa50e26c0ffec610c509850484a5fdecdb26ec",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "cilium": "cilium",
         "fs": "fs",
         "fuse": "fuse",
+        "grpcGo": "grpcGo",
         "ipc": "ipc",
-        "legacyProtobuf": "legacyProtobuf",
         "libs": "libs",
         "nixpkgs": "nixpkgs",
+        "protobufGo": "protobufGo",
         "root": "root_2",
         "runc": "runc",
         "transfer": "transfer"
@@ -135,51 +153,51 @@
     "root_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1785534754,
-        "narHash": "sha256-jmtzBFQQXh9jnUl9bgDOSbGrpH4xa44YqUIfYy5twSM=",
+        "lastModified": 1795397458,
+        "narHash": "sha256-+4vmvRu0WNx0ciV8DW0Jb1wivU6DUWSUA3eqQm2E/NU=",
         "owner": "nestybox",
         "repo": "sysbox",
-        "rev": "82881aaaf2ce22ad0ff81487f458162908cb933f",
+        "rev": "f1c8b73c05ef0a83e062370e0d6331560f7c529c",
         "type": "github"
       },
       "original": {
         "owner": "nestybox",
         "repo": "sysbox",
-        "rev": "82881aaaf2ce22ad0ff81487f458162908cb933f",
+        "rev": "f1c8b73c05ef0a83e062370e0d6331560f7c529c",
         "type": "github"
       }
     },
     "runc": {
       "flake": false,
       "locked": {
-        "lastModified": 1785534218,
-        "narHash": "sha256-eeWa/sOMWeslEgm3qT8llZG1xwcszCglnvWuGTgR6hg=",
+        "lastModified": 1795309539,
+        "narHash": "sha256-m7UuDSjBSQbVl4aITClfagz95UmSEF7XGgH6f2IUwoo=",
         "owner": "nestybox",
         "repo": "sysbox-runc",
-        "rev": "081856cc5d17e7095f066b08d0eca6bb0b515c47",
+        "rev": "583e8008fcf5018a40201c28505a500292fe2c83",
         "type": "github"
       },
       "original": {
         "owner": "nestybox",
         "repo": "sysbox-runc",
-        "rev": "081856cc5d17e7095f066b08d0eca6bb0b515c47",
+        "rev": "583e8008fcf5018a40201c28505a500292fe2c83",
         "type": "github"
       }
     },
     "transfer": {
       "flake": false,
       "locked": {
-        "lastModified": 1795476641,
-        "narHash": "sha256-waZpzD9rPppaXge4H+tU6M8ZnrRcAJSby/KcZEwcesA=",
+        "lastModified": 1797874246,
+        "narHash": "sha256-z1eCPQFP6FmkRzplo1Aac1ilXaXjKqDT3Nb8H50RVgk=",
         "owner": "michibiki-io",
         "repo": "sysbox-compat",
-        "rev": "905e09e1e417364ae08ae3713ce7dfb9eab681a1",
+        "rev": "6b00ea1ff4ecc981374626f59fb40d9a28bfd5db",
         "type": "github"
       },
       "original": {
         "owner": "michibiki-io",
         "repo": "sysbox-compat",
-        "rev": "905e09e1e417364ae08ae3713ce7dfb9eab681a1",
+        "rev": "6b00ea1ff4ecc981374626f59fb40d9a28bfd5db",
         "type": "github"
       }
     }

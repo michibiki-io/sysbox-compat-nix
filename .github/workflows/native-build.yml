@@ -69,7 +69,8 @@ jobs:
             TestFuseRequesterDescriptor TestFuseRequesterFilesystemIDs \
             TestFuseTargetKeepsSelectedDescriptor TestFuseOverlayMountAncestry \
             TestFuseBindAtimeOperation TestFuseWorkerReplyDeadline \
-            TestFuseWorkerSlots TestFuseWorkerProcess TestFuseLegacyMountFlags \
+            TestFuseWorkerSlots TestFuseWorkerProcess TestFuseLegacyMountFlags TestFuseRemountProtection \
+            Test_seccompFdPollAction TestMountDispatchControls TestMountRemountDirectError \
             TestPerfOutputScope TestPerfOutputAttrs TestPerfOutputCgroupTarget \
             TestCiliumCompatABIFallsBack TestPerfOutputContinuesAfterRegistrationRemoval \
             TestCiliumJITProbeRequest TestCiliumJITProbeReply; do
@@ -79,6 +80,14 @@ jobs:
           grep -F -- '--- PASS: TestCiliumNotificationsByDefault (' runtime.log
           for name in sysbox-fs sysbox-runc proc-mount-helper sysfs-mount-helper; do
             test -x "result/bin/$name"
+          done
+          source_lock=result/share/sysbox-proc-transfer/sources.lock.json
+          upstream_tag=$(jq -er '.upstream_tag' "$source_lock")
+          for component in fs runc; do
+            version_info=$("result/bin/sysbox-$component" --version)
+            revision=$(jq -er --arg component "$component" '.components[$component].revision' "$source_lock")
+            grep -F -- "${upstream_tag#v}-proc-sysfs-transfer" <<< "$version_info"
+            grep -F -- "$revision+proc-sysfs-transfer" <<< "$version_info"
           done
 
       - name: Record source revisions and checksums

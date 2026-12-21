@@ -4,6 +4,7 @@
   inputs,
   libapparmor,
   libseccomp,
+  sysboxVersion,
   variant,
 }:
 
@@ -13,14 +14,14 @@ buildGoModule (finalAttrs: common // {
   subPackages = [ "." ];
 
   proxyVendor = true;
-  vendorHash = "sha256-vbnjDfZUHLgphsJo9F7DOoy1GKvBM55v6ta0chd7ZSE=";
+  vendorHash = "sha256-p1O5uhycGI67bNu0ykE9zbZCPuWYBRs1E4P4ul9O6lU=";
   passthru.vendorHash = finalAttrs.vendorHash;
   buildInputs = [ libapparmor libseccomp ];
   env.CGO_ENABLED = 1;
   tags = [ "seccomp" "apparmor" "idmapped_mnt" "netgo" "osusergo" ];
   ldflags = [
     "-linkmode=external"
-    "-X main.version=0.7.1-${variant}"
+    "-X main.version=${sysboxVersion}-${variant}"
     "-X main.commitId=${inputs.runc.rev}+${variant}"
   ];
 

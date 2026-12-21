@@ -16,6 +16,7 @@ let
   inherit (inputs) transfer;
   variant = "proc-sysfs-transfer";
   lock = builtins.fromJSON (builtins.readFile "${transfer}/build/sources.lock.json");
+  sysboxVersion = lib.removePrefix "v" lock.upstream_tag;
   sourceChecks = lib.mapAttrsToList (
     name: revision:
     lib.assertMsg (inputs.${name}.rev == revision.revision) "Sysbox source ${name} disagrees with upstream"
@@ -42,11 +43,20 @@ let
   '';
 
   protocGenGo = buildGoModule {
-    pname = "protoc-gen-go-legacy";
-    version = "1.3.5";
-    src = inputs.legacyProtobuf;
-    vendorHash = null;
-    subPackages = [ "protoc-gen-go" ];
+    pname = "protoc-gen-go";
+    version = "1.36.10";
+    src = inputs.protobufGo;
+    vendorHash = "sha256-EAkrbx9pTBhZ0y0ub14PnMINrk1M6yEgnGapzpgXqBU=";
+    subPackages = [ "cmd/protoc-gen-go" ];
+    doCheck = false;
+  };
+  protocGenGoGrpc = buildGoModule {
+    pname = "protoc-gen-go-grpc";
+    version = "1.5.1";
+    src = inputs.grpcGo;
+    modRoot = "cmd/protoc-gen-go-grpc";
+    subPackages = [ "." ];
+    vendorHash = "sha256-yn6jo6Ku/bnbSX8FL0B/Uu3Knn59r1arjhsVUkZ0m9g=";
     doCheck = false;
   };
   common = {
@@ -58,7 +68,7 @@ let
       "${transfer}/patches/fuse-overlay-mount.patch"
       "${transfer}/patches/cilium-bpf-lab.patch"
     ];
-    nativeBuildInputs = [ pkg-config protobuf protocGenGo ];
+    nativeBuildInputs = [ pkg-config protobuf protocGenGo protocGenGoGrpc ];
 
     postPatch = ''
       for dir in sysbox-ipc/{sysboxFsGrpc/sysboxFsProtobuf,sysboxMgrGrpc/sysboxMgrProtobuf}; do
@@ -66,15 +76,22 @@ let
           --replace-fail /usr/local/include/ ${lib.getDev protobuf}/include/
       done
       make -C sysbox-ipc sysbox-ipc
-      test -s sysbox-ipc/sysboxFsGrpc/sysboxFsProtobuf/sysboxFsProtobuf.pb.go
-      test -s sysbox-ipc/sysboxMgrGrpc/sysboxMgrProtobuf/sysboxMgrProtobuf.pb.go
+      for service in Fs Mgr; do
+        name="sysbox''${service}Protobuf"
+        proto="sysbox-ipc/sysbox''${service}Grpc/$name/$name"
+        test -s "$proto.pb.go"
+        test -s "''${proto}_grpc.pb.go"
+      done
     '';
   };
-  runtime = callPackage ./sysbox-runtime.nix { inherit common inputs variant; };
+  runtime = callPackage ./sysbox-runtime.nix { inherit common inputs sysboxVersion variant; };
 in
-assert lock.schema_version == 1;
+assert lock.schema_version == 2;
 assert lib.all lib.id sourceChecks;
-assert lock.generator == "github.com/golang/protobuf/protoc-gen-go@v1.3.5";
+assert lock.generators == {
+  protoc-gen-go = "google.golang.org/protobuf/cmd/protoc-gen-go@v${protocGenGo.version}";
+  protoc-gen-go-grpc = "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v${protocGenGoGrpc.version}";
+};
 buildGoModule (finalAttrs: common // {
   pname = "sysbox-compat";
   modRoot = "sysbox-fs";
@@ -85,7 +102,7 @@ buildGoModule (finalAttrs: common // {
     inherit runtime;
     runtimeVendorHash = runtime.vendorHash;
   };
-  vendorHash = "sha256-8PitbwNlnJjFcNI4P2fOCzW10qq98WueH5z8xkXutJI=";
+  vendorHash = "sha256-KyDXMVjHOS/2wWF3+1oAWSlKr7ogunY2KsGiBY8R9ww=";
   buildInputs = [ libseccomp ];
   env.CGO_ENABLED = 1;
 
@@ -98,7 +115,7 @@ buildGoModule (finalAttrs: common // {
   ldflags = [
     "-linkmode=external"
     "-X main.edition=Community"
-    "-X main.version=0.7.1-${variant}"
+    "-X main.version=${sysboxVersion}-${variant}"
     "-X main.commitId=${lock.components.fs.revision}+${variant}"
   ];
 
@@ -141,8 +158,10 @@ buildGoModule (finalAttrs: common // {
       go test -v ./sysfstransfer -skip '^(TestMissingAcquisition|TestRootMountIDMismatch)$'
     fi
     go test -v -tags 'netgo osusergo' ./seccomp \
-      -run '^Test(Proc(PolicyBeforeNestedTransfer|RequesterThreadPidfd|TransferInvalidNotificationDoesNotLaunch|TransferRealNotification)|RetryMountPropagationInKernel|FuseRequester(Descriptor|FilesystemIDs)|Fuse(TargetKeepsSelectedDescriptor|OverlayMountAncestry|BindAtimeOperation|WorkerReplyDeadline|WorkerSlots|WorkerProcess|LegacyMountFlags))$' \
+      -run '^Test(Proc(PolicyBeforeNestedTransfer|RequesterThreadPidfd|TransferInvalidNotificationDoesNotLaunch|TransferRealNotification)|RetryMountPropagationInKernel|FuseRequester(Descriptor|FilesystemIDs)|Fuse(TargetKeepsSelectedDescriptor|OverlayMountAncestry|BindAtimeOperation|WorkerReplyDeadline|WorkerSlots|WorkerProcess|LegacyMountFlags|RemountProtection))$' \
       -count=1
+    go test -v -tags 'netgo osusergo' ./seccomp \
+      -run '^Test(_seccompFdPollAction|MountDispatchControls|MountRemountDirectError)$' -count=1
     go test -v -tags 'netgo osusergo' ./seccomp -run '^Test(PerfOutput|Cilium)' -count=1
     "$CC" -O2 -Wall -Wextra -Werror -Wno-unused-function -UNDEBUG \
       "$tests/unit/fuse-mount-lookup.c" -o fuse-mount-lookup-test
